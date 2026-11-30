@@ -24,8 +24,8 @@ Automated checks and passing CI do not prove publication rights.
 2. Run the [development checks](CONTRIBUTING.md#development) and
    [distribution checks](CONTRIBUTING.md#distribution-checks).
 3. From a clean checkout, tag the reviewed `master` commit as `v<package version>`
-   after all supported CI jobs pass. Use `v1.0.0` and verify it with
-   `python scripts/check_dist.py dist --tag v1.0.0`.
+   after all supported CI jobs pass. Use `v1.0.1` and verify it with
+   `python scripts/check_dist.py dist --tag v1.0.1`.
 4. Push the tag, then manually run **Publish** in GitHub Actions with that tag selected.
 
 The workflow reruns CI, uploads verified artifacts to TestPyPI, checks the downloaded

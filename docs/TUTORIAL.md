@@ -1,6 +1,6 @@
 # Decode a record and retain its raw count
 
-Install StructWire 1.0.0. The application supplies a
+Install StructWire 1.0.1. The application supplies a
 complete payload; StructWire does not frame messages or communicate with devices.
 This fictional record contains a scaled counter followed by opaque application data.
 

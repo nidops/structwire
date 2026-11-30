@@ -2,7 +2,7 @@
 
 StructWire parses binary payloads using caller-supplied schemas. Report vulnerabilities
 privately through the repository's security-advisory feature rather than a public issue.
-Supported version: `1.0.0`.
+Supported version: `1.0.1`.
 
 Schemas are trusted application configuration. YAML loading uses safe constructors
 and rejects duplicate mapping keys, without arbitrary Python object construction;

@@ -2,17 +2,16 @@
 
 ## API and versions
 
-This document describes StructWire `1.0.0`. Private underscore names, repr
-formatting, exact error text and example schemas are implementation details.
+This contract covers StructWire `1.0.1`. Private names beginning with `_`,
+`repr()` formatting, exact error messages and example schemas may change between releases.
 
-Schema version is `1`. Unknown keys, conflicting aliases, duplicate explicit
-YAML keys and unsupported versions raise `SchemaError`. Inherited YAML merge keys
-may be intentionally overridden by explicit keys. File errors raise `OSError`.
+Catalogs use schema version `1`. Unknown keys, conflicting field aliases and
+unsupported schema versions raise `SchemaError`. In YAML, explicit keys override
+inherited values. Duplicate explicit keys and merge cycles raise `SchemaError`.
+File I/O errors raise `OSError`. See [YAML merges](SCHEMA.md#yaml-merges).
 
-CPython 3.11–3.14 is the supported target on Linux, Windows and macOS. The CI files
-define that matrix; a matrix definition alone is not proof of execution. A final
-release requires results for all matrix entries. Local 3.11 results do not qualify
-the other versions or platforms. No alternative interpreter guarantee is made.
+StructWire supports CPython 3.11–3.14 on Linux, Windows and macOS.
+Releases require passing CI on every supported combination.
 
 ## Length and fields
 

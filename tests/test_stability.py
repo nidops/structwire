@@ -16,6 +16,7 @@ from structwire import (
     Field,
     Layout,
     SchemaError,
+    catalog_from_yaml,
     layout_from_yaml,
 )
 
@@ -163,15 +164,72 @@ def test_yaml_merges_allow_explicit_override_and_reused_anchors(tmp_path):
         """fields:
   - &base {name: a, type: u8}
   - &derived {<<: *base, name: b, type: u16le}
-  - {<<: *derived, name: c}
+  - {<<: [*derived, *base], name: c}
 """,
     )
     assert codec.decode(b"\x01\x02\x00\x03\x00") == {"a": 1, "b": 2, "c": 3}
 
 
 def test_yaml_merge_sequence_keeps_first_mapping_precedence(tmp_path):
-    codec = yaml_codec(tmp_path, "fields: [{<<: [{name: a, type: u8}, {type: u16le}]}]")
-    assert codec.size == 1
+    codec = yaml_codec(tmp_path, "fields: [{<<: [{type: u8}, {type: u16le, name: a}]}]")
+    assert codec.encode({"a": 42}) == b"\x2a"
+    assert codec.decode(b"\x2a") == {"a": 42}
+
+
+def test_yaml_nested_merge_preserves_explicit_enum_labels(tmp_path):
+    codec = yaml_codec(
+        tmp_path,
+        """fields:
+  - name: mode
+    type: enum
+    values: {<<: [{1: ready, <<: {1: idle}}, {1: stopped, 2: paused}]}
+""",
+    )
+    assert codec.decode(b"\x01") == {"mode": "ready"}
+    assert codec.encode({"mode": "paused"}) == b"\x02"
+
+
+def test_yaml_merge_allows_quoted_catalog_name(tmp_path):
+    path = tmp_path / "catalog.yaml"
+    path.write_text(
+        'codecs:\n  <<: {base: {fields: []}}\n  "<<": {fields: [{name: count, type: u8}]}\n',
+        encoding="utf-8",
+    )
+    catalog = catalog_from_yaml(path)
+    assert catalog.names == ("base", "<<")
+    assert catalog.encode("<<", {"count": 42}) == b"\x2a"
+
+
+@pytest.mark.parametrize(
+    "values", ["{<<: {true: idle}, 1: ready}", "{<<: [{1: ready}, {true: idle}]}"]
+)
+def test_yaml_merge_preserves_winning_integer_key(tmp_path, values):
+    codec = yaml_codec(tmp_path, f"fields: [{{name: mode, type: enum, values: {values}}}]")
+    assert codec.decode(b"\x01") == {"mode": "ready"}
+
+
+@pytest.mark.parametrize(
+    "values", ["{<<: {1: idle}, true: ready}", "{<<: [{true: ready}, {1: idle}]}"]
+)
+def test_yaml_merge_rejects_winning_boolean_enum_key(tmp_path, values):
+    with pytest.raises(SchemaError, match="boolean"):
+        yaml_codec(tmp_path, f"fields: [{{name: mode, type: enum, values: {values}}}]")
+
+
+@pytest.mark.parametrize("source", ["42", "[{name: a}, 42]"])
+def test_yaml_merge_requires_mapping_sources(tmp_path, source):
+    with pytest.raises(SchemaError, match="mapping to merge at line 2"):
+        yaml_codec(tmp_path, f"fields:\n  - {{type: u8, <<: {source}}}")
+
+
+def test_yaml_recursive_merge_raises_schema_error(tmp_path):
+    with pytest.raises(SchemaError, match="Recursive YAML merge at line 2"):
+        yaml_codec(tmp_path, "fields:\n  - &field {name: a, type: u8, <<: *field}")
+
+
+def test_yaml_overridden_value_still_uses_safe_constructors(tmp_path):
+    with pytest.raises(SchemaError, match="Invalid YAML schema"):
+        yaml_codec(tmp_path, "fields: [{<<: [{type: u8}, {type: !unknown value}], name: a}]")
 
 
 @pytest.mark.parametrize(

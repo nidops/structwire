@@ -10,7 +10,7 @@ Your application supplies the bytes and handles transport I/O and routing.
 Python 3.11 or newer is required. Install from PyPI:
 
 ```bash
-python -m pip install "structwire==1.0.0"
+python -m pip install "structwire==1.0.1"
 ```
 
 Or install from the source checkout:

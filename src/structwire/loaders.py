@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TextIO
 
 from .catalog import Catalog
 from .errors import SchemaError
@@ -206,29 +206,62 @@ def _yaml_load(path: str | Path) -> Mapping[str, Any]:
     import yaml
 
     class UniqueSafeLoader(yaml.SafeLoader):
-        # A new loader class is created for every file; aliases may reuse nodes.
-        checked: set[int] = set()
+        def __init__(self, stream: TextIO) -> None:
+            super().__init__(stream)
+            self.mappings: dict[yaml.MappingNode, dict[Any, Any]] = {}
+            self.resolving: set[yaml.MappingNode] = set()
 
-        def flatten_mapping(self, node: yaml.MappingNode) -> None:
-            if id(node) in self.checked:
-                return
-            self.checked.add(id(node))
-            seen: set[Any] = set()
-            for key_node, _ in node.value:
-                key = (
-                    "<<"
-                    if key_node.tag == "tag:yaml.org,2002:merge"
-                    else self.construct_object(key_node)
-                )
+        def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+            if not isinstance(node, yaml.MappingNode):
+                return super().construct_mapping(node, deep=deep)
+            if node in self.mappings:
+                return self.mappings[node]
+            if node in self.resolving:
+                raise SchemaError(f"Recursive YAML merge at line {node.start_mark.line + 1}")
+            self.resolving.add(node)
+
+            merge: yaml.Node | None = None
+            explicit: dict[Any, Any] = {}
+            for key_node, value_node in node.value:
+                if key_node.tag == "tag:yaml.org,2002:merge":
+                    if merge is not None:
+                        raise SchemaError(
+                            f"Duplicate YAML key '<<' at line {key_node.start_mark.line + 1}"
+                        )
+                    merge = value_node
+                    continue
+                key = self.construct_object(key_node, deep=deep)
                 try:
-                    if key in seen:
+                    if key in explicit:
                         raise SchemaError(
                             f"Duplicate YAML key {key!r} at line {key_node.start_mark.line + 1}"
                         )
-                    seen.add(key)
                 except TypeError as exc:
                     raise SchemaError("YAML mapping keys must be hashable") from exc
-            super().flatten_mapping(node)
+                explicit[key] = self.construct_object(value_node, deep=deep)
+
+            result = explicit if merge is None else self._merge_sources(merge, explicit, deep)
+            self.resolving.remove(node)
+            self.mappings[node] = result
+            return result
+
+        def _merge_sources(
+            self, node: yaml.Node, explicit: dict[Any, Any], deep: bool
+        ) -> dict[Any, Any]:
+            sources = node.value if isinstance(node, yaml.SequenceNode) else [node]
+            mappings = []
+            # Apply the first source last so its keys win on overlap.
+            for source in reversed(sources):
+                if not isinstance(source, yaml.MappingNode):
+                    raise SchemaError(
+                        f"Expected a YAML mapping to merge at line {source.start_mark.line + 1}"
+                    )
+                mappings.append(self.construct_mapping(source, deep=deep))
+            mappings.append(explicit)
+            # dict.update keeps the original key object when True and 1 compare equal.
+            # Keep the winning key with its value so enum validation sees its YAML type.
+            entries = {key: (key, value) for mapping in mappings for key, value in mapping.items()}
+            return dict(entries.values())
 
         def construct_yaml_int(self, node: yaml.ScalarNode) -> int:
             value = node.value.replace("_", "").lstrip("+-")

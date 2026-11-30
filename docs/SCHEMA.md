@@ -26,6 +26,19 @@ Single-layout loaders accept a layout mapping directly, without `version` or
 validated for overlaps and total size when compiled; catalog loading compiles
 every layout immediately. See the [Python API](API.md).
 
+## YAML merges
+
+Use `<<` to inherit keys from a mapping. To merge several mappings, list them
+under one `<<` key, as in `<<: [*base, *defaults]`. For each inherited key,
+the first mapping in the list that defines it supplies the value. A key written
+directly in the receiving mapping overrides that value. A quoted `"<<"` is an
+ordinary string key.
+
+Each explicit key, including `<<`, may appear only once per mapping. This rule
+also applies to anchored mappings. A mapping that merges itself, directly or
+through another mapping, raises `SchemaError`. The loader uses safe YAML
+constructors and raises `SchemaError` for malformed YAML.
+
 ## Layout keys
 
 - `name`: optional; in a catalog it must match the catalog key
@@ -89,7 +102,8 @@ such as `"0x10"`. Booleans and fractional values are rejected. Python constructo
 require actual integers for these parameters. Names, descriptions, units and enum
 labels must be strings; field, flag and catalog names must be non-empty and must
 not have surrounding whitespace. Named layouts obey the same whitespace rule. Enum
-labels must be unique. Quote YAML labels such as
+labels must be unique. Enum keys must also be unique after conversion to integers.
+For example, `1` and `"0x1"` both represent the integer 1. Quote YAML labels such as
 `"on"`, `"off"`, `"yes"` and `"no"`: PyYAML otherwise resolves these as booleans.
 YAML retains safe PyYAML scalar typing, except ambiguous leading-zero integers
 such as `010` and sexagesimal integers such as `1:20` are rejected. Use `10` for
@@ -134,13 +148,6 @@ Exact integer inverse scaling rejects any remainder; floating-point inverse scal
 allows a small absolute tolerance. Half-count values are always
 rejected. Scaled integer decoding verifies that inverse conversion recovers the
 original raw count and raises `DecodeError` if precision is lost.
-
-Explicit YAML mapping keys must be unique, including within anchored source
-mappings. An explicit key may override an inherited `<<` merge key. In a merge
-sequence, the first mapping has precedence, as in PyYAML. Repeating the explicit
-`<<` key is rejected; use a sequence to merge multiple mappings. Enum raw
-keys must remain unique after conversion (for example, `1` and `"0x1"` conflict).
-Malformed YAML raises `SchemaError`; files are loaded using safe YAML constructors.
 See [COMPATIBILITY.md](COMPATIBILITY.md) for canonical encoding and precision limits.
 
 ## Shared bits
